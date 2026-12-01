@@ -376,7 +376,7 @@ export function AccountPage() {
           <CardHeader>
             <CardTitle>Usuarios con acceso</CardTitle>
             <CardDescription>
-              Agrega usuarios que podrán entrar y trabajar con todos los registros de esta cuenta principal.
+              Agrega usuarios que podrán entrar y trabajar con todos los registros de esta cuenta principal. No pueden ver ni cambiar el correo ni las claves de notificación del negocio.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">

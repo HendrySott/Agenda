@@ -7,6 +7,8 @@ import { CalendarSync } from '../components/config/CalendarSync';
 import { NotificationChannels } from '../components/config/NotificationChannels';
 import { Config, EmailTemplate, BusinessInfo as BusinessInfoType, CalendarSync as CalendarSyncType, NotificationSettings } from '../types';
 import { useVocabulary } from '../context/VocabularyContext';
+import { useAuth } from '../context/AuthContext';
+import { NotificationStatus } from '../components/config/NotificationStatus';
 
 interface ConfigPageProps {
   config: Config;
@@ -16,6 +18,9 @@ interface ConfigPageProps {
 
 export function ConfigPage({ config, onUpdateConfig, onClientsChanged }: ConfigPageProps) {
   const vocab = useVocabulary();
+  const { user } = useAuth();
+  // El encargado del negocio es la cuenta principal
+  const isManager = !!user?.isMainAccount;
 
   // Resultado del flujo OAuth de calendario (el servidor redirige con ?connected=… o ?error=…)
   useEffect(() => {
@@ -68,12 +73,16 @@ export function ConfigPage({ config, onUpdateConfig, onClientsChanged }: ConfigP
       <div className="space-y-6">
         <BusinessInfo businessInfo={config.businessInfo} onUpdate={handleUpdateBusinessInfo} />
 
-        <NotificationChannels
-          notificationEmail={config.notificationEmail}
-          settings={config.notificationSettings}
-          onSave={handleSaveNotifications}
-          onTelegramSynced={onClientsChanged}
-        />
+        {isManager ? (
+          <NotificationChannels
+            notificationEmail={config.notificationEmail}
+            settings={config.notificationSettings}
+            onSave={handleSaveNotifications}
+            onTelegramSynced={onClientsChanged}
+          />
+        ) : (
+          <NotificationStatus config={config} onTelegramSynced={onClientsChanged} />
+        )}
 
         <EmailTemplates
           templates={config.emailTemplates}
@@ -82,14 +91,15 @@ export function ConfigPage({ config, onUpdateConfig, onClientsChanged }: ConfigP
           onDeleteTemplate={handleDeleteTemplate}
         />
 
-        <CalendarSync calendarSync={config.calendarSync} onUpdate={handleUpdateCalendarSync} />
+        {isManager && <CalendarSync calendarSync={config.calendarSync} onUpdate={handleUpdateCalendarSync} />}
       </div>
 
       <div className="mt-6 rounded-lg border border-blue-200 bg-blue-50 p-4">
         <h3 className="mb-1 text-sm text-blue-900">Cómo se guardan los cambios</h3>
         <p className="text-sm text-blue-800">
-          Las plantillas y la sincronización de calendario se guardan al instante. La información del negocio
-          y los canales de notificación se guardan con su botón «Guardar».
+          {isManager
+            ? 'Las plantillas y la sincronización de calendario se guardan al instante. La información del negocio y los canales de notificación se guardan con su botón «Guardar».'
+            : 'Las plantillas se guardan al instante y la información del negocio con su botón «Guardar».'}
         </p>
       </div>
     </div>

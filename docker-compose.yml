@@ -1,27 +1,49 @@
+# Funciona con "docker compose" y con "podman compose" (requiere podman-compose).
+# Necesita un archivo .env (copia .env.example).
+name: admore
+
 services:
   db:
-    image: postgres:16-alpine
+    image: docker.io/library/postgres:16-alpine
+    container_name: admore-db
     restart: unless-stopped
     environment:
-      POSTGRES_USER: admore
-      POSTGRES_PASSWORD: admore
-      POSTGRES_DB: admore
+      POSTGRES_USER: ${POSTGRES_USER:-admore}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: ${POSTGRES_DB:-admore}
     ports:
-      - "5432:5432"
+      # Solo accesible desde esta máquina
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # -h 127.0.0.1: no da por lista la base durante la inicialización
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-admore} -d ${POSTGRES_DB:-admore}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
   app:
     build: .
+    container_name: admore-app
     restart: unless-stopped
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    # Pasa a la app todo lo definido en .env (Google, Outlook, recordatorios…)
+    env_file: .env
+    # Estos valores sustituyen a los de .env dentro del contenedor
     environment:
-      DATABASE_URL: postgresql://admore:admore@db:5432/admore
-      JWT_SECRET: ${JWT_SECRET:?define JWT_SECRET}
-      FRONTEND_URL: http://localhost:3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-admore}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-admore}
+      DATABASE_SSL: "false"
+      JWT_SECRET: ${JWT_SECRET:?define JWT_SECRET en .env}
+      PORT: "3001"
+      FRONTEND_URL: ${APP_URL:-http://localhost:3001}
+      # Los recordatorios usan la hora local; sin esto el contenedor usaría UTC
+      TZ: ${TZ:-America/Santo_Domingo}
     ports:
-      - "3001:3001"
+      # Por defecto solo esta máquina; APP_BIND=0.0.0.0 para abrirla a la red
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3001}:3001"
 
 volumes:
   pgdata:

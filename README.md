@@ -28,7 +28,7 @@ A full-stack web application for managing weekly class/appointment schedules for
 ```bash
 npm install
 cp .env.example .env     # y ajusta DATABASE_URL, JWT_SECRET…
-docker compose up -d db  # PostgreSQL local (o usa cualquier PostgreSQL y su DATABASE_URL)
+docker compose up -d db  # PostgreSQL en contenedor (o: podman compose up -d db)
 npm run dev          # start Vite dev server (frontend on :5173)
 npm run server      # start Express API server (backend on :3001)
 npm run dev:all     # start both concurrently
@@ -78,15 +78,31 @@ MIT
 
 ### Notification channels
 
+Each business has its own configuration, entered by its manager (the main account) in Configuración: all notifications are sent from those accounts and keys. Access users can send notifications but cannot view or change the credentials, send channel tests or connect calendars.
+
 - **Email**: SMTP host/port/user/password (use an app password for Gmail). Use *Probar email* to verify.
 - **WhatsApp**: Cloud API `Phone Number ID` + access token. Meta only allows free text inside the 24 h window; for reminders to any client create an approved template with 5 body variables (client, professional, day, time, business) and put its name in the config. Webhook URL for Meta is shown in Configuración.
 - **Telegram**: create a bot with @BotFather, paste the token, save. Copy each client's link (🔗 button in Clientes), the client opens it and presses *Start*, then press *Sincronizar vínculos*.
 
 Optional env vars: `REMINDER_START_HOUR`, `WHATSAPP_API_VERSION`, `DB_PATH`.
 
-### Base de datos (PostgreSQL)
+### Base de datos (PostgreSQL en Docker)
 
-El servidor requiere `DATABASE_URL` y crea las tablas automáticamente al arrancar. `docker compose up` levanta PostgreSQL + la app.
+La base de datos corre en el contenedor `admore-db` y sus datos se guardan en el volumen `admore_pgdata`. El servidor crea las tablas al arrancar. Antes de empezar, copia `.env.example` a `.env` y cambia las claves.
+
+```bash
+docker compose up -d --build   # base de datos + app en http://localhost:3001
+docker compose up -d db        # solo la base de datos (para desarrollar con npm)
+docker compose stop            # detener (los datos se conservan)
+```
+
+Con Podman usa `podman compose` (requiere `podman-compose`). Para aplicar cambios de código con `podman-compose` añade `--force-recreate` (`podman compose up -d --build --force-recreate`); sin él sigue corriendo el contenedor anterior. Tras reiniciar el equipo con Podman: `podman start admore-db admore-app`.
+
+Para desarrollar con `npm run server`, detén antes la app del contenedor (`podman stop admore-app` o `docker compose stop app`), porque ambas usan el puerto 3001.
+
+No uses `docker compose down -v`: borra el volumen con todos los datos. `POSTGRES_PASSWORD` solo se aplica al crear el volumen por primera vez.
+
+Copia de seguridad: `docker exec admore-db pg_dump -U admore admore > respaldo.sql` (o `podman exec`).
 
 Si tienes datos de la versión anterior (SQLite, `server/schedule.db`):
 

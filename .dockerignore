@@ -4,6 +4,10 @@ dist
 .gitignore
 *.md
 .DS_Store
-schedule.db
-schedule.db-shm
-schedule.db-wal
+# Secretos y datos: nunca deben entrar en la imagen
+.env
+.env.*
+**/*.db
+**/*.db-shm
+**/*.db-wal
+video-demo

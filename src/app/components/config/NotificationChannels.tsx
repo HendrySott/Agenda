@@ -122,6 +122,10 @@ export function NotificationChannels({ notificationEmail, settings: initialSetti
         <Bell className="mr-2 h-5 w-5 text-blue-600" />
         <h2 className="text-xl text-gray-900">Canales de Notificación</h2>
       </div>
+      <p className="mb-4 text-sm text-gray-600">
+        Pon aquí el correo y las claves de tu negocio: todos los avisos y recordatorios saldrán de estas cuentas.
+        Solo tú, como encargado, puedes verlas y cambiarlas.
+      </p>
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* ── Email ── */}
@@ -187,6 +191,16 @@ export function NotificationChannels({ notificationEmail, settings: initialSetti
                 autoComplete="new-password"
               />
             </div>
+          </div>
+          <div className="mt-4 rounded-md bg-blue-50 p-3 text-xs text-blue-900">
+            <p className="mb-1">
+              <strong>Gmail:</strong> servidor smtp.gmail.com, puerto 587, tu correo como usuario y una
+              «contraseña de aplicación» de tu cuenta de Google (no tu contraseña normal).
+            </p>
+            <p>
+              <strong>Con API key:</strong> en SendGrid usa smtp.sendgrid.net y el usuario «apikey»; en Resend,
+              smtp.resend.com y el usuario «resend». La API key va como contraseña.
+            </p>
           </div>
           <div className="mt-4 flex flex-col gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:items-end">
             <div className="flex-1">

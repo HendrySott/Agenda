@@ -98,4 +98,6 @@ export interface Config {
   emailTemplates: EmailTemplate[];
   businessInfo: BusinessInfo;
   calendarSync: CalendarSync;
+  /** Calculado por el servidor: canales activos y con datos completos */
+  channelStatus?: { email: boolean; whatsapp: boolean; telegram: boolean };
 }

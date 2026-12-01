@@ -2,7 +2,7 @@ import db from '../db.js';
 import { buildVariables, renderTemplate, notifyClient } from './notifications.js';
 
 // Hora local del servidor a partir de la cual se envían los recordatorios del día.
-const REMINDER_START_HOUR = Number(process.env.REMINDER_START_HOUR ?? 8);
+const REMINDER_START_HOUR = Number(process.env.REMINDER_START_HOUR || 8);
 const CHECK_INTERVAL_MS = 10 * 60 * 1000;
 
 const pad = (n) => String(n).padStart(2, '0');

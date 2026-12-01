@@ -18,6 +18,9 @@ import {
   parseTelegramLinkPayload,
   normalizePhone,
   createTransporter,
+  isEmailConfigured,
+  isWhatsappConfigured,
+  isTelegramConfigured,
 } from '../services/notifications.js';
 
 const router = Router();
@@ -169,6 +172,20 @@ async function createOutlookCalendarEvent(config, appointment, employee, client)
 
 const SECRET_FIELDS = ['smtpPassword', 'whatsappAccessToken', 'telegramBotToken'];
 
+// Datos de la cuenta de envío que solo ve el encargado del negocio (cuenta principal)
+const MANAGER_ONLY_FIELDS = [
+  'smtpHost', 'smtpPort', 'smtpUser', 'smtpPassword',
+  'whatsappBusinessAccountId', 'whatsappAccessToken', 'whatsappWebhookVerifyToken',
+  'telegramBotToken',
+];
+
+function requireManager(req, res, next) {
+  if (!req.user.isMainAccount) {
+    return res.status(403).json({ error: 'Solo el encargado del negocio (cuenta principal) puede hacer esto' });
+  }
+  next();
+}
+
 async function ensureConfigRow(userId) {
   await db.run('INSERT INTO config (userId) VALUES (?) ON CONFLICT DO NOTHING', userId);
   return await db.get('SELECT * FROM config WHERE userId = ?', userId);
@@ -216,10 +233,20 @@ function serializeConfig(config, templates = []) {
   };
 }
 
-async function loadConfigResponse(userId) {
+// isManager por defecto en false: si se olvida pasarlo, las credenciales quedan ocultas
+async function loadConfigResponse(userId, isManager = false) {
   const config = await ensureConfigRow(userId);
   const templates = await db.all('SELECT * FROM email_templates WHERE userId = ? ORDER BY id', userId);
-  return serializeConfig(config, templates);
+  const response = serializeConfig(config, templates);
+  response.channelStatus = {
+    email: isEmailConfigured(config),
+    whatsapp: isWhatsappConfigured(config),
+    telegram: isTelegramConfigured(config),
+  };
+  if (!isManager) {
+    for (const field of MANAGER_ONLY_FIELDS) response.notificationSettings[field] = '';
+  }
+  return response;
 }
 
 /** Aplica ajustes (posiblemente sin guardar) sobre la fila guardada, resolviendo secretos enmascarados. */
@@ -349,7 +376,7 @@ router.get('/calendar/outlook/callback', async (req, res) => {
 
 router.use(authMiddleware);
 
-router.get('/calendar/google/connect', async (req, res) => {
+router.get('/calendar/google/connect', requireManager, async (req, res) => {
   if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
     return res.status(500).json({ error: 'Google OAuth no está configurado en el servidor (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)' });
   }
@@ -367,12 +394,12 @@ router.get('/calendar/google/connect', async (req, res) => {
   res.json({ url });
 });
 
-router.post('/calendar/google/disconnect', async (req, res) => {
+router.post('/calendar/google/disconnect', requireManager, async (req, res) => {
   await db.run('UPDATE config SET googleConnected = 0, googleEmail = ?, googleRefreshToken = ?, googleAccessToken = ?, googleTokenExpiry = ? WHERE userId = ?', '', '', '', '', req.user.accountOwnerId);
-  res.json(await loadConfigResponse(req.user.accountOwnerId));
+  res.json(await loadConfigResponse(req.user.accountOwnerId, req.user.isMainAccount));
 });
 
-router.get('/calendar/outlook/connect', async (req, res) => {
+router.get('/calendar/outlook/connect', requireManager, async (req, res) => {
   if (!OUTLOOK_CLIENT_ID || !OUTLOOK_CLIENT_SECRET) {
     return res.status(500).json({ error: 'Outlook OAuth no está configurado en el servidor (OUTLOOK_CLIENT_ID / OUTLOOK_CLIENT_SECRET)' });
   }
@@ -387,9 +414,9 @@ router.get('/calendar/outlook/connect', async (req, res) => {
   res.json({ url: `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}` });
 });
 
-router.post('/calendar/outlook/disconnect', async (req, res) => {
+router.post('/calendar/outlook/disconnect', requireManager, async (req, res) => {
   await db.run('UPDATE config SET outlookConnected = 0, outlookEmail = ?, outlookRefreshToken = ?, outlookAccessToken = ?, outlookTokenExpiry = ? WHERE userId = ?', '', '', '', '', req.user.accountOwnerId);
-  res.json(await loadConfigResponse(req.user.accountOwnerId));
+  res.json(await loadConfigResponse(req.user.accountOwnerId, req.user.isMainAccount));
 });
 
 // ─── Helpers de datos ────────────────────────────────────────
@@ -598,7 +625,7 @@ router.delete('/appointments/:id', async (req, res) => {
 
 // ─── Config ──────────────────────────────────────────────────
 router.get('/config', async (req, res) => {
-  res.json(await loadConfigResponse(req.user.accountOwnerId));
+  res.json(await loadConfigResponse(req.user.accountOwnerId, req.user.isMainAccount));
 });
 
 router.put('/config', async (req, res) => {
@@ -606,7 +633,13 @@ router.put('/config', async (req, res) => {
   const { notificationEmail, notificationSettings, businessInfo, emailTemplates } = req.body;
   const current = await ensureConfigRow(userId);
 
-  const merged = mergeSettings(current, notificationEmail !== undefined ? text(notificationEmail) : undefined, notificationSettings || {});
+  // Solo el encargado cambia el correo y las claves; a los demás se les ignora esa parte
+  const isManager = req.user.isMainAccount;
+  const merged = mergeSettings(
+    current,
+    isManager && notificationEmail !== undefined ? text(notificationEmail) : undefined,
+    isManager ? notificationSettings || {} : {}
+  );
   const info = businessInfo || {};
   const businessType = isValidBusinessType(info.type) ? info.type : (current.businessType || DEFAULT_BUSINESS_TYPE);
 
@@ -673,12 +706,12 @@ router.put('/config', async (req, res) => {
     });
   }
 
-  res.json(await loadConfigResponse(userId));
+  res.json(await loadConfigResponse(userId, isManager));
 });
 
 // ─── Pruebas de canales y vinculación de Telegram ────────────
 
-router.post('/notifications/test', async (req, res) => {
+router.post('/notifications/test', requireManager, async (req, res) => {
   const userId = req.user.accountOwnerId;
   const { channel, to, notificationEmail, notificationSettings } = req.body;
   const config = mergeSettings(await ensureConfigRow(userId), notificationEmail, notificationSettings || {});
